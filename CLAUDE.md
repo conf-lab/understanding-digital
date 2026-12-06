@@ -123,6 +123,17 @@
   유형 거르기, 정렬(도장 많은 순 · 답 많은 순 · 답 없는 질문 먼저), 별명 가리기(`FlowUI.anon` 공유), 전체 화면. 선생님 화면 위쪽과 「질문 벽」 제목 옆에서 들어간다. 자료는 `TD().board`(서버 `ud_class_summary`의 `board[].ans`).
 - 확인할 때 주의: 앱 안 브라우저 창이 숨겨져 있으면 CSS 움직임이 진행되지 않는다. `document.getAnimations().forEach(a=>a.finish())`로 끝 모습을 보고 확인했다.
 
+## 발표용 공개 링크 (2026-12-07)
+
+- 사례 발표에서 PIN 없이 `#flow`(질문 수사판·상영)를 열기 위한 **익명 사본**. 주소는 `?show=토큰#flow`.
+- 서버: 테이블 `ud_showcases`(학급당 한 줄, 토큰 24자) + RPC `ud_showcase_status`, `ud_publish_showcase`, `ud_unpublish_showcase`(셋 다 PIN), `ud_get_showcase`(토큰만, 누구나).
+  이미 설치한 프로젝트에는 `supabase/add-showcase.sql`만 한 번 실행한다(`schema.sql`에도 같은 내용이 있음). 다시 만들어도 토큰은 그대로다.
+- 사본은 교사 화면이 만든다: `showcaseSnapshot(td)`가 `TD()`에서 질문 흐름에 필요한 것(`kw`, `newqs`, `board`, `bigs`)만 골라 `by`를 「N모둠 탐정 A」로 바꾼다.
+  학급 코드·PIN·기기 id·학생 진행표·CSV·까닭 원문은 넣지 않는다. 같은 학생은 같은 가명이라 여정 끈은 그대로 이어진다.
+- 보는 쪽: `SHOW_TOKEN`이 있고 교사로 들어오지 않았으면 `TD()`가 `Showcase.data`로 `{show:true}` 자료를 만든다. `#flow`는 「발표용 공개본 · 별명은 익명」 딱지를 달고 「선생님 화면으로」를 숨긴다.
+- 교사 화면 수사판 아래 `pubBox()`: 만들기(처음엔 확인 창) / 링크 복사 / 지금 기록으로 다시 만들기 / 공개 끄기(사본 삭제).
+- **한계**: 학생이 글 안에 직접 쓴 이름은 가리지 못한다. 화면에 경고를 두었다. 새 항목을 수사판에 보탤 때는 `showcaseSnapshot`에도 넣어야 공개본에 나온다.
+
 ## 다음 할 일
 
 1. **Supabase 프로젝트 만들고 연결**: `SUPABASE.md` 순서대로.
