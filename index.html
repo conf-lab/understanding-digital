@@ -317,6 +317,10 @@ body.present main{padding-top:18px}
   .lane-notes .fnote{max-width:none}
   .flow-cols.bigcols,.bigboard{grid-template-columns:1fr}
 }
+/* 발표용 공개 링크 상자(선생님 화면 수사판 아래) */
+.pub{margin-top:18px;padding:16px 18px;border:2px dashed var(--lav-d);border-radius:14px;background:var(--white);display:flex;flex-direction:column;gap:8px}
+.pub h3{margin:0}
+.pub-link{margin:0;font-size:15px;word-break:break-all;background:var(--paper);border-radius:10px;padding:8px 12px}
 /* 질문 게시판 크게 보기(교사, #wall) */
 .wall-stat{display:flex;flex-wrap:wrap;gap:10px}
 .wall-stat span{display:flex;align-items:baseline;gap:6px;background:var(--white);border:2px solid var(--ink);border-radius:12px;padding:4px 12px;font-size:15px}
@@ -576,15 +580,39 @@ const Teacher={data:null,code:'',pin:'',msg:'',
  init(){try{const t=JSON.parse(sessionStorage.getItem(TKEY));if(t&&t.code){this.code=t.code;this.pin=t.pin}}catch(e){}},
  async login(code,pin){code=String(code||'').trim().toUpperCase();this.msg='';
   try{const d=await Net.rpc('ud_teacher_data',{p_code:code,p_pin:pin});
-   if(d&&d.ok){this.code=code;this.pin=pin;this.data=d;try{sessionStorage.setItem(TKEY,JSON.stringify({code,pin}))}catch(e){}RT.connect(code)}
+   if(d&&d.ok){this.code=code;this.pin=pin;this.data=d;try{sessionStorage.setItem(TKEY,JSON.stringify({code,pin}))}catch(e){}RT.connect(code);Pub.status()}
    else this.msg='학급 코드나 PIN 이 맞지 않습니다.'}
   catch(e){this.msg='서버에 연결하지 못했습니다. 잠시 뒤 다시 시도해 주세요.'}
   softRender()},
  async refresh(){if(!ONLINE||!this.pin)return;
-  try{const d=await Net.rpc('ud_teacher_data',{p_code:this.code,p_pin:this.pin});if(d&&d.ok){this.data=d;softRender()}}catch(e){Net.show('off')}},
- logout(){this.data=null;this.pin='';this.code='';try{sessionStorage.removeItem(TKEY)}catch(e){}}
+  try{const d=await Net.rpc('ud_teacher_data',{p_code:this.code,p_pin:this.pin});if(d&&d.ok){this.data=d;if(!Pub.loaded)Pub.status();softRender()}}catch(e){Net.show('off')}},
+ logout(){this.data=null;this.pin='';this.code='';Pub.token='';Pub.loaded=false;Pub.msg='';try{sessionStorage.removeItem(TKEY)}catch(e){}}
 };
 Teacher.init();
+
+/* 발표용 공개 링크(익명 사본). 교사는 PIN 으로 만들고(Pub), 누구나 ?show=토큰 주소로 로그인 없이 질문 수사판·상영만 본다(Showcase).
+   사본은 교사 화면 자료에서 수사판에 필요한 것만 골라 별명을 「1모둠 탐정 A」처럼 바꾼 것이다. 기기 id·학급 코드·PIN 은 넣지 않는다. */
+const SHOW_TOKEN=(()=>{const t=new URLSearchParams(location.search).get('show');return t&&/^[A-Za-z0-9_-]{16,64}$/.test(t)?t:''})();
+const Showcase={token:SHOW_TOKEN,data:null,at:'',msg:'',
+ async load(){if(!this.token)return;
+  if(!ONLINE){this.msg='이 주소는 연결된 앱에서만 열 수 있습니다.';softRender();return}
+  try{const r=await Net.rpc('ud_get_showcase',{p_token:this.token});if(r&&r.ok&&r.data){this.data=r.data;this.at=r.at||''}else this.msg='공개가 꺼졌거나 주소가 맞지 않습니다. 선생님께 새 주소를 받아 주세요.'}
+  catch(e){this.msg='서버에 연결하지 못했습니다. 잠시 뒤 새로 고쳐 주세요.'}
+  softRender()}};
+const Pub={token:'',at:'',msg:'',busy:false,loaded:false,
+ link(){return location.origin+location.pathname+'?show='+this.token+'#flow'},
+ async status(){if(!ONLINE||!Teacher.pin)return;
+  try{const r=await Net.rpc('ud_showcase_status',{p_code:Teacher.code,p_pin:Teacher.pin});if(r&&r.ok){this.token=r.token||'';this.at=r.at||'';this.loaded=true;softRender()}}catch(e){}}};
+function showcaseSnapshot(td){
+ const names=new Set(),add=b=>{if(b)names.add(String(b))};
+ td.newqs.forEach(x=>add(x.by));td.board.forEach(b=>{add(b.by);(b.ans||[]).forEach(a=>add(a.by))});(td.bigs||[]).forEach(x=>add(x.by));
+ const grp=n=>{const m=n.match(/^(\d+)모둠\s/);return m?+m[1]:0},L='ABCDEFGHIJKLMNOPQRSTUVWXYZ',cnt={},alias={};
+ [...names].sort((a,b)=>grp(a)-grp(b)||a.localeCompare(b,'ko')).forEach(n=>{const g=grp(n),i=cnt[g]=cnt[g]||0;cnt[g]=i+1;const tag=i<26?L[i]:String(i+1);alias[n]=g?g+'모둠 탐정 '+tag:'탐정 '+tag});
+ const A=b=>b?alias[String(b)]||'탐정':'';
+ return {v:1,name:td.name||'',at:new Date().toISOString(),n:td.n||0,kw:td.kw||{},
+  newqs:td.newqs.map(x=>({by:A(x.by),q:String(x.q||''),m:x.m})),
+  board:td.board.map((b,i)=>({id:'q'+i,by:A(b.by),kw:b.kw||'',t:b.t,q:String(b.q||''),likes:b.likes||0,ans:(b.ans||[]).map(a=>({by:A(a.by),text:String(a.text||'')}))})),
+  bigs:(td.bigs||[]).map((x,i)=>({id:'a_'+i,by:A(x.by),stance:x.stance,text:String(x.text||'')}))}}
 
 /* ============ 수업 내용 ============ */
 const M1=[
@@ -1055,6 +1083,10 @@ const byGroup=(a,b)=>String(a.group||'').localeCompare(String(b.group||''),'ko',
 
 /* 선생님 화면 자료. 연결 모드는 ud_teacher_data, 연습 모드는 예시 데이터 + 이 기기 입력 */
 function TD(){
+ // 발표용 공개본으로 들어왔고 교사로 로그인하지 않았으면 익명 사본만 쓴다(수사판·상영에 필요한 것만 들어 있다)
+ if(Showcase.token&&!Teacher.data){const d=Showcase.data;if(!d)return null;
+  return {live:true,show:true,code:'',name:d.name||'',n:d.n||0,done:{},votes:{},trust:{},kw:d.kw||{},groups:[],board:d.board||[],students:[],
+   newqs:d.newqs||[],wishes:[],reasons:[],practice:[],bigs:d.bigs||[],csv:[]}}
  if(ONLINE){const t=Teacher.data;if(!t)return null;const s=t.summary;
   const rows=t.rows.map(r=>({...r,who:r.group?r.group+'모둠 '+r.nick:r.nick}));
   const st={};rows.forEach(r=>{const x=st[r.client]=st[r.client]||{group:r.group,nick:r.nick,done:{},answers:0,at:r.at};if(r.item==='progress')x.done=r.value;if(r.at>x.at)x.at=r.at});
@@ -1147,7 +1179,7 @@ ${td.live?`<section class="card"><h2>학생 입장 QR</h2><div class="qr"><div c
  <p class="muted">QR로 들어오면 학급 코드가 채워집니다. 학생은 모둠과 별명만 쓰고 「입장하기」를 누르면 됩니다.</p></div></div></section>`:''}
 <section class="card tape t4"><div class="row"><h2>질문 수사판</h2>${td.live?tag:'<span class="demo">예시 데이터</span>'}</div>
  <p class="muted">학생들의 질문이 차시를 따라 어떻게 이어졌는지 수사판에 꽂아 보여 줍니다. 마지막 <b>대질문 카드를 누르면</b> 학생들이 쓴 생각이 보드판에 모입니다. 사례 발표에서는 「발표 모드」로 한 단계씩 펼쳐 보이세요.</p>
- ${flowTools(false)}${flowSay(flowModel(td),false)}${flowMap(td,false)}${flowLegend}
+ ${flowTools(false)}${flowSay(flowModel(td),false)}${flowMap(td,false)}${flowLegend}${td.live?pubBox():''}
 </section>
 <section class="grid">
  <div class="card t1"><h3>1차시 · 가장 중요한 것은?</h3>${bars(votes)}<p class="advice">${adv[1]}</p></div>
@@ -1323,6 +1355,15 @@ function flowMap(td,present){
   ${fm.hidden?`<p class="muted">질문 여정이 긴 학생 ${FLIMIT}명과 도장을 많이 받은 질문을 먼저 보여 줍니다. 나머지 ${fm.hidden}개는 「모든 질문 보기」를 누르면 나옵니다.</p>`:''}`}
 
 const flowLegend=`<div class="flegend"><span><i class="lg"></i>같은 학생의 질문 여정</span><span><i class="lg k"></i>같은 핵심 낱말에서 나온 탐구 질문</span><span><i class="lg b"></i>대질문으로 모이는 질문</span><span>쪽지나 낱말을 누르면 그 흐름만 밝아지고, 대질문 카드를 누르면 학생들의 생각이 모여요</span></div>`;
+// 선생님 화면: 발표용 공개 링크 만들기·다시 만들기·끄기
+const pubBox=()=>`<div class="pub">
+ <div class="row" style="justify-content:space-between;align-items:center"><h3>발표용 공개 링크 <span class="muted" style="font-size:16px">로그인 없이 수사판·상영 보기</span></h3>${Pub.token?'<span class="demo live">공개 중</span>':''}</div>
+ <p class="muted">별명을 「1모둠 탐정 A」처럼 바꾼 <b>익명 사본</b>입니다. 이 주소로는 질문 수사판과 상영만 볼 수 있고, 학급 코드와 PIN은 들어가지 않습니다. 만든 순간의 기록이라 나중에 학생이 더 쓴 것은 「다시 만들기」를 눌러야 들어갑니다.</p>
+ ${Pub.token?`<p class="pub-link"><a href="${esc(Pub.link())}" target="_blank" rel="noopener">${esc(Pub.link())}</a></p>`:''}
+ <div class="row">${Pub.token?`<button class="btn small" data-act="pubcopy">링크 복사</button><button class="btn ghost small" data-act="pubmake"${Pub.busy?' disabled':''}>지금 기록으로 다시 만들기</button><button class="btn ghost small" data-act="puboff"${Pub.busy?' disabled':''}>공개 끄기</button>`
+  :`<button class="btn small show-go" data-act="pubmake"${Pub.busy?' disabled':''}>익명 공개 링크 만들기</button>`}${Pub.at?`<span class="muted">${esc(fmtTime(Pub.at))} 기준</span>`:''}</div>
+ ${Pub.msg?`<p class="muted"><b>${esc(Pub.msg)}</b></p>`:''}
+ <p class="muted">학생이 글 속에 친구 이름을 직접 쓴 경우는 그대로 보입니다. 만든 뒤 링크를 열어 한 번 확인하세요.</p></div>`;
 const flowTools=present=>`<div class="row ftools">
  <button class="btn small show-go" data-act="showopen">▶ 수사판 상영 (오프닝 · 학생 여정 · 전체 흐름)</button>
  ${present?'':'<a class="btn small" href="#flow" data-act="gopresent">단계별 발표 모드</a>'}
@@ -1393,13 +1434,14 @@ let flowRz=0;window.addEventListener('resize',()=>{cancelAnimationFrame(flowRz);
 if(document.fonts&&document.fonts.ready)document.fonts.ready.then(()=>{fitFlow();drawFlow()});
 
 V.flow=()=>{
- if(ONLINE&&!Teacher.data)return teacherLogin();
+ if(Showcase.token&&!Teacher.data){if(!Showcase.data)return `<section class="card tape"><span class="label" style="align-self:flex-start">질문 수사판 · 발표용 공개본</span><h1>우리 반 질문은 어떻게 이어졌을까?</h1><p class="muted">${esc(Showcase.msg||'불러오는 중…')}</p></section>`}
+ else if(ONLINE&&!Teacher.data)return teacherLogin();
  const td=TD(),s=FlowUI.step,big=bigOpen(true);
  return `
 <section class="present-bar t5">
  <div class="row" style="justify-content:space-between;align-items:flex-end">
-  <div><span class="label">질문 수사판 · ${td.live?esc(td.name||td.code):'<span class="demo">예시 데이터</span>'}</span><h1>우리 반 질문은 어떻게 이어졌을까?</h1></div>
-  <div class="row"><button class="btn small show-go" data-act="showopen">▶ 상영</button><button class="btn ghost small" data-act="flowfull">전체 화면</button><a class="btn ghost small" href="#teacher">선생님 화면으로</a></div></div>
+  <div><span class="label">질문 수사판 · ${td.live?esc(td.name||td.code):'<span class="demo">예시 데이터</span>'}</span>${td.show?` <span class="demo live">발표용 공개본 · 별명은 익명${Showcase.at?' · '+esc(fmtTime(Showcase.at))+' 기준':''}</span>`:''}<h1>우리 반 질문은 어떻게 이어졌을까?</h1></div>
+  <div class="row"><button class="btn small show-go" data-act="showopen">▶ 상영</button><button class="btn ghost small" data-act="flowfull">전체 화면</button>${td.show?'':'<a class="btn ghost small" href="#teacher">선생님 화면으로</a>'}</div></div>
  <div class="row fsteps">${[1,2,3,4,5].map(i=>`<button class="fdot${i<=s?' done':''}${i===s&&!big?' now':''}" data-act="flowgo" data-v="${i}" aria-label="${i}단계 ${FSTEPS[i].name}"${i===s&&!big?' aria-current="step"':''}><b>${i}</b><span>${FSTEPS[i].name}</span></button>`).join('')}
   <button class="fdot${big?' done now':''}" data-act="flowbigon" aria-label="우리의 생각: 대질문에 대한 학생들의 생각"${big?' aria-current="step"':''}><b>★</b><span>우리의 생각</span></button>
   <span style="flex:1 1 20px"></span><button class="btn small ghost" data-act="flowprev"${s<=1&&!big?' disabled':''}>◀ 이전</button><button class="btn small" data-act="flownext"${big?' disabled':''}>다음 ▶</button></div>
@@ -1639,6 +1681,23 @@ const A={
  wallt(d){WallUI.t=+d.v},
  wallsort(d){WallUI.sort=d.v},
  showopen(){theaterOpen();return 'keep'},
+ // 발표용 공개 링크(익명 사본)
+ async pubmake(){const td=TD();if(!td||!td.live||td.show||!Teacher.pin)return;
+  if(!Pub.token&&!confirm('별명을 익명으로 바꾼 질문 수사판 사본을 공개 링크로 만들까요?\n링크를 아는 사람은 로그인 없이 볼 수 있습니다.'))return;
+  Pub.busy=true;Pub.msg='';softRender();
+  try{const r=await Net.rpc('ud_publish_showcase',{p_code:Teacher.code,p_pin:Teacher.pin,p_data:showcaseSnapshot(td)});
+   if(r&&r.ok){Pub.token=r.token;Pub.at=r.at||'';Pub.loaded=true;Pub.msg='지금 기록으로 공개 링크를 만들었습니다.'}
+   else Pub.msg=r&&r.error==='data'?'자료가 너무 커서 만들지 못했습니다.':'만들지 못했습니다. 나갔다가 다시 로그인해 주세요.'}
+  catch(e){Pub.msg=/ud_publish_showcase|schema cache|does not exist|Could not find/i.test(e.message)?'Supabase SQL Editor 에서 supabase/add-showcase.sql 을 먼저 한 번 실행해야 합니다.':'서버에 연결하지 못했습니다. 잠시 뒤 다시 눌러 주세요.'}
+  Pub.busy=false;softRender()},
+ async puboff(){if(!Pub.token||!confirm('공개 링크를 끌까요? 이미 알려 준 주소는 더 이상 열리지 않습니다.'))return;
+  Pub.busy=true;softRender();
+  try{const r=await Net.rpc('ud_unpublish_showcase',{p_code:Teacher.code,p_pin:Teacher.pin});if(r&&r.ok){Pub.token='';Pub.at='';Pub.msg='공개를 껐습니다.'}else Pub.msg='끄지 못했습니다. 다시 로그인해 주세요.'}
+  catch(e){Pub.msg='서버에 연결하지 못했습니다.'}
+  Pub.busy=false;softRender()},
+ pubcopy(){const link=Pub.link(),done=m=>{Pub.msg=m;softRender()};
+  try{navigator.clipboard.writeText(link).then(()=>done('링크를 복사했습니다.'),()=>done('복사하지 못했습니다. 위 주소를 직접 복사해 주세요.'))}catch(e){done('복사하지 못했습니다. 위 주소를 직접 복사해 주세요.')}
+  return 'keep'},
  m4sort(d){S.m4.sort[d.s]=d.v},
  m4kw(d){S.m4.kw=d.v},
  m4post(){if([1,2,3,4].some(t=>S.m4.q[t].trim()))S.m4.posted=true},
@@ -1736,6 +1795,8 @@ function render(){
 window.addEventListener('hashchange',()=>{if(isT())FlowAnim.born={};render();window.scrollTo(0,0);if(isT())Teacher.refresh();else Live.refresh()});
 
 /* 시작: 연결 모드면 입장 상태를 확인하고, 실시간 채널에 붙고, 주기적으로 다시 불러온다 */
+// 발표용 공개 주소(?show=토큰)로 들어오면 곧장 질문 수사판으로 가서 익명 사본을 불러온다
+if(SHOW_TOKEN){if(route()!=='flow')history.replaceState(null,'',location.pathname+location.search+'#flow');Showcase.load()}
 render();
 if(ONLINE){
  if(S.me.joined){RT.connect(S.me.joined);Live.refresh(true);Sync.schedule(500)}

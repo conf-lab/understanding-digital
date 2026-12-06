@@ -37,14 +37,14 @@ select 'function', proname from pg_proc p join pg_namespace n on n.oid = p.prona
    - "potential issue" 같은 확인 창이 뜨면 **Run this query**를 누르세요(테이블을 만드는 SQL이라 뜨는 확인입니다).
 
 ### 설치 확인
-0단계 SQL을 다시 Run 합니다. **15줄**이 나와야 합니다.
+0단계 SQL을 다시 Run 합니다. **20줄**이 나와야 합니다.
 
 | 종류 | 이름 |
 |---|---|
-| 테이블 4개 | `ud_classes`, `ud_responses`, `ud_board_answers`, `ud_board_likes` |
-| 함수 11개 | `ud_create_class`, `ud_join_class`, `ud_submit_response`, `ud_remove_response`, `ud_submit_answer`, `ud_toggle_like`, `ud_class_summary`, `ud_teacher_data`, `ud_clean`, `ud_class_ok`, `ud_who` |
+| 테이블 5개 | `ud_classes`, `ud_responses`, `ud_board_answers`, `ud_board_likes`, `ud_showcases` |
+| 함수 15개 | `ud_create_class`, `ud_join_class`, `ud_submit_response`, `ud_remove_response`, `ud_submit_answer`, `ud_toggle_like`, `ud_class_summary`, `ud_teacher_data`, `ud_clean`, `ud_class_ok`, `ud_who`, `ud_showcase_status`, `ud_publish_showcase`, `ud_unpublish_showcase`, `ud_get_showcase` |
 
-왼쪽 **Table Editor** 목록에도 `ud_` 테이블 4개가 새로 보입니다. 이 테이블들은 **RLS가 켜져 있고 정책이 없는 것이 정상**입니다. 학생 앱은 테이블을 직접 읽지 않고 위 함수로만 접근하기 때문입니다. 그러니 Supabase가 "RLS enabled, no policies"라고 알려도 정책을 추가하지 마세요.
+왼쪽 **Table Editor** 목록에도 `ud_` 테이블 5개가 새로 보입니다. 이 테이블들은 **RLS가 켜져 있고 정책이 없는 것이 정상**입니다. 학생 앱은 테이블을 직접 읽지 않고 위 함수로만 접근하기 때문입니다. 그러니 Supabase가 "RLS enabled, no policies"라고 알려도 정책을 추가하지 마세요.
 
 ## 2단계. 학급 만들기
 
@@ -117,6 +117,21 @@ npx http-server@14.1.1 . -p 5174 -c-1
 delete from ud_responses where class_code = '5-3-KIM';
 ```
 
+## 7단계(선택). 발표용 공개 링크: 로그인 없이 질문 수사판·상영 보기
+
+사례 발표처럼 **PIN 없이** 질문 수사판과 「▶ 상영」을 보여 줄 때 씁니다. 학생 기록 원본은 그대로 잠겨 있고, 선생님이 만든 **익명 사본**만 공개됩니다.
+
+1. **(이미 1단계를 해 둔 프로젝트라면) 한 번만**: SQL Editor → New query → [`supabase/add-showcase.sql`](supabase/add-showcase.sql) 내용 전부를 붙여 넣고 **Run**.
+   - 처음 설치하면서 최신 `schema.sql`을 Run 했다면 이미 들어 있으므로 건너뜁니다. 여러 번 실행해도 안전합니다.
+2. 선생님 화면(`#teacher`) → 질문 수사판 아래 **발표용 공개 링크** → **익명 공개 링크 만들기**.
+3. 나온 주소(`…/?show=긴글자#flow`)를 **링크 복사**해서 발표 자료에 넣습니다. 이 주소를 열면 로그인 화면 없이 바로 수사판이 보이고 「▶ 상영」을 누를 수 있습니다.
+
+알아 둘 것:
+- 사본은 **누른 그 순간의 기록**입니다. 수업 기록이 늘어나면 **지금 기록으로 다시 만들기**를 누르세요. 주소는 바뀌지 않습니다.
+- 별명은 「1모둠 탐정 A」처럼 바뀌고, 학급 코드·PIN·기기 정보는 사본에 들어가지 않습니다.
+- ⚠️ 학생이 **질문이나 생각 글 안에 직접 쓴 이름**은 그대로 보입니다. 만들기 전에 수사판을 훑어보고, 이름이 있으면 그 글을 내리거나 고친 뒤 다시 만드세요.
+- 발표가 끝나면 **공개 끄기**를 누르면 사본이 지워지고 그 주소는 더 이상 열리지 않습니다.
+
 ## 무료 요금제에서 알아 둘 것
 
 - **용량**: 이 앱은 한 반 4차시를 다 해도 데이터가 아주 작습니다(수백 KB 수준). 다른 앱과 함께 써도 무료 한도(DB 500MB)에 거의 영향이 없습니다.
@@ -137,6 +152,8 @@ delete from ud_responses where class_code = '5-3-KIM';
 | `function ud_... does not exist` | 1단계 `schema.sql`을 끝까지 Run 했는지 |
 | `permission denied for function ...` | 1단계를 다시 Run(맨 아래 grant 부분이 실행되어야 함) |
 | `function gen_salt(unknown) does not exist` | 예전 schema.sql입니다. 최신 파일로 1단계를 다시 Run |
+| 「add-showcase.sql 을 먼저 한 번 실행해야 합니다」 | 7단계 1번(`supabase/add-showcase.sql` Run) |
+| 공개 링크를 열면 「공개가 꺼졌거나 주소가 맞지 않습니다」 | 공개를 껐거나 주소가 잘렸는지. 선생님 화면에서 링크를 다시 복사 |
 | 교사 화면이 자동으로 안 바뀜 | 5단계 Realtime 설정. 「지금 새로 고침」 버튼과 15초 자동 갱신은 항상 동작 |
 | 브라우저 개발자 도구에서 원인 보기 | F12 → Network 탭 → `rpc/ud_...` 요청의 응답 내용 |
 

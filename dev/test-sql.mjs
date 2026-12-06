@@ -84,6 +84,25 @@ for (const tbl of ['ud_classes', 'ud_responses', 'ud_board_answers', 'ud_board_l
 await db.query(`select ud_create_class('OTHER','다른 반','5555')`);
 await rejects(rpc(db, 'ud_submit_answer', { p_code: 'OTHER', p_client: c, p_nick: 'x', p_question: q1, p_text: 'hi' }), /unknown question/);
 
+// 발표용 공개본: PIN 으로 만들고, 토큰으로 누구나 읽고, 끄면 사라진다
+assert.equal((await rpc(db, 'ud_publish_showcase', { p_code: C, p_pin: '0000', p_data: { v: 1 } })).ok, false);
+assert.equal((await rpc(db, 'ud_publish_showcase', { p_code: C, p_pin: '1234', p_data: [1, 2] })).ok, false);
+assert.equal((await rpc(db, 'ud_showcase_status', { p_code: C, p_pin: '1234' })).token, null);
+const pub = await rpc(db, 'ud_publish_showcase', { p_code: C, p_pin: '1234', p_data: { v: 1, name: '5학년 1반', board: [] } });
+assert.equal(pub.ok, true);
+assert.match(pub.token, /^[A-Za-z0-9_-]{24}$/);
+const pub2 = await rpc(db, 'ud_publish_showcase', { p_code: C, p_pin: '1234', p_data: { v: 1, name: '다시' } });
+assert.equal(pub2.token, pub.token); // 다시 만들어도 주소는 그대로
+assert.equal((await rpc(db, 'ud_showcase_status', { p_code: C, p_pin: '1234' })).token, pub.token);
+const got = await rpc(db, 'ud_get_showcase', { p_token: pub.token });
+assert.equal(got.ok, true);
+assert.equal(got.data.name, '다시');
+assert.equal((await rpc(db, 'ud_get_showcase', { p_token: 'wrong-token-000000000000' })).ok, false);
+await rejects(db.transaction(async tx => { await tx.exec('set local role anon'); await tx.query('select * from ud_showcases') }), /permission denied/);
+assert.equal((await rpc(db, 'ud_unpublish_showcase', { p_code: C, p_pin: '0000' })).ok, false);
+assert.equal((await rpc(db, 'ud_unpublish_showcase', { p_code: C, p_pin: '1234' })).ok, true);
+assert.equal((await rpc(db, 'ud_get_showcase', { p_token: pub.token })).ok, false);
+
 // 질문 내리기
 await rpc(db, 'ud_remove_response', { p_code: C, p_client: a, p_mission: 4, p_item: 'q1' });
 assert.equal((await rpc(db, 'ud_class_summary', { p_code: C })).board.length, 0);
